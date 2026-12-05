@@ -1,14 +1,20 @@
-# TUDO - Unintended privesc: unauth → admin via Broken Access Control
+# TUDO - unintended: unguarded `/admin/` endpoints (unauth privesc + pre-auth RCE)
 
-Unauthenticated path to the `admin` account in [`bmdyy/tudo`](https://github.com/bmdyy/tudo)
-(found on commit `66148a1`), separate from the two unintended RCEs already listed in `solutions/`.
+Two unintended results of the same root cause in [`bmdyy/tudo`](https://github.com/bmdyy/tudo)
+(found on commit `66148a1`): the `/admin/` endpoints `import_user.php` and `upload_image.php` ship
+with no authentication guard, so an unauthenticated attacker can both escalate to `admin` and get
+direct pre-auth RCE as `www-data`. Separate from the two `postgres` RCEs already listed in
+`solutions/`, which go through the `forgotusername.php` SQLi.
 
-> **Status:** merged upstream in [bmdyy/tudo PR #12](https://github.com/bmdyy/tudo/pull/12) and
-> credited in the [`solutions/README.md`](https://github.com/bmdyy/tudo/blob/main/solutions/README.md)
-> "Unintended" section (*Authentication Bypass, Missing Access Control in import_user.php*), with the
-> PoC shipped as `solutions/unintended/importUser.py`.
+- **Vector 1, privilege escalation:** inject a second `admin` row via `import_user.php`, then log in.
+- **Vector 2, pre-auth RCE:** `.phar` upload via `upload_image.php`, or PHP object injection via `import_user.php`.
 
-## Root cause
+> **Status:** Vector 1 was merged upstream in [bmdyy/tudo PR #12](https://github.com/bmdyy/tudo/pull/12)
+> and credited in the [`solutions/README.md`](https://github.com/bmdyy/tudo/blob/main/solutions/README.md)
+> "Unintended" section (*Authentication Bypass, Missing Access Control in import_user.php*), PoC shipped
+> as `solutions/unintended/importUser.py`. Vector 2 below is a follow-up on the same missing guard.
+
+## Root cause (shared)
 
 `admin/import_user.php` is missing the auth guard that `admin/update_motd.php` has:
 
@@ -26,13 +32,13 @@ pg_execute($db, "importuser_query", array($user->username, $user->password, $use
 With no `UNIQUE` on `users.username` and `login.php` granting admin from the username string, an
 attacker inserts a second `admin` row with a password hash they choose, then logs in.
 
-## Chain
+## Vector 1: privilege escalation to admin
 
 1. **(unauth)** `POST /admin/import_user.php` a serialized `User` with `username="admin"`, `password=sha256(<chosen>)`.
-2. `POST /login.php` as `admin` / `<chosen>` → session gets `isadmin`.
-3. `GET /index.php` → admin dashboard. Done.
+2. `POST /login.php` as `admin` / `<chosen>` -> session gets `isadmin`.
+3. `GET /index.php` -> admin dashboard. Done.
 
-Bypasses the intended `auth → user1 → stored-XSS/cron` chain entirely.
+Bypasses the intended `auth -> user1 -> stored-XSS/cron` chain entirely.
 
 ## PoC
 
@@ -49,7 +55,7 @@ Add the `session_start()` + `isset($_SESSION['isadmin'])` guard to `import_user.
 `upload_image.php`); add `UNIQUE` on `users.username`; store a role flag instead of inferring admin
 from the username.
 
-## Pre-auth RCE (not just admin)
+## Vector 2: pre-auth RCE as www-data
 
 The same missing guard is more than a BAC-to-admin bug. Both reachable `/admin/` endpoints
 double as the entry points of the two unintended RCEs already shipped in `solutions/rce`
