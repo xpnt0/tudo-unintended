@@ -1,7 +1,12 @@
 # TUDO - Unintended privesc: unauth → admin via Broken Access Control
 
-Undocumented, unauthenticated path to the `admin` account in [`bmdyy/tudo`](https://github.com/bmdyy/tudo)
-(tested on commit `66148a1`). Not one of the two unintended issues already listed in `solutions/`.
+Unauthenticated path to the `admin` account in [`bmdyy/tudo`](https://github.com/bmdyy/tudo)
+(found on commit `66148a1`), separate from the two unintended RCEs already listed in `solutions/`.
+
+> **Status:** merged upstream in [bmdyy/tudo PR #12](https://github.com/bmdyy/tudo/pull/12) and
+> credited in the [`solutions/README.md`](https://github.com/bmdyy/tudo/blob/main/solutions/README.md)
+> "Unintended" section (*Authentication Bypass, Missing Access Control in import_user.php*), with the
+> PoC shipped as `solutions/unintended/importUser.py`.
 
 ## Root cause
 
